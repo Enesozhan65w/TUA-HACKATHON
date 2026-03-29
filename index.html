@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;">
+<title>AFAD · Uydu Afet Yönetim Sistemi</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.2.0/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.2.0/mapbox-gl.js"></script>
+<style>
+:root{--red:#ff2d2d;--orange:#ff6b00;--yellow:#ffd500;--green:#00ff88;--blue:#00cfff;--dark:#050a0f;--panel:#0a1520;--border:#1a3040;--text:#c8dde8}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--dark);color:var(--text);font-family:'Inter',sans-serif;display:grid;grid-template-rows:56px 1fr;grid-template-columns:280px 1fr 260px;height:100vh}
+header{grid-column:1/-1;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:16px}
+.logo{font-family:'Orbitron',monospace;font-weight:900;font-size:18px;color:var(--red);letter-spacing:3px;text-shadow:0 0 20px rgba(255,45,45,0.5)}
+.header-title{font-family:'Orbitron',monospace;font-size:12px;color:var(--blue);letter-spacing:2px}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:20px}
+.live-badge{display:flex;align-items:center;gap:6px;font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--green)}
+.live-dot{width:8px;height:8px;background:var(--green);border-radius:50%;animation:pulse 1.2s infinite;box-shadow:0 0 8px var(--green)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(0.8)}}
+#clock{font-family:'Orbitron',monospace;font-size:14px;color:var(--yellow)}
+.left-panel{background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
+.panel-section{padding:12px 14px;border-bottom:1px solid var(--border)}
+.section-label{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--blue);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;opacity:0.7}
+.stat-card{background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:6px;padding:8px 12px;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between}
+.stat-label{font-size:11px;opacity:0.6}
+.stat-value{font-family:'Orbitron',monospace;font-size:20px;font-weight:700}
+.stat-value.red{color:var(--red)}
+.stat-value.orange{color:var(--orange)}
+.stat-value.green{color:var(--green)}
+.stat-value.yellow{color:var(--yellow)}
+.form-label{font-size:10px;color:var(--blue);font-family:'Share Tech Mono',monospace;letter-spacing:1px;margin-bottom:3px}
+.form-input{background:rgba(0,207,255,0.05);border:1px solid var(--border);border-radius:4px;padding:6px 10px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:11px;outline:none;width:100%;margin-bottom:6px}
+.btn{background:linear-gradient(135deg,var(--red),var(--orange));border:none;border-radius:4px;padding:9px;color:white;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:2px;cursor:pointer;width:100%;margin-bottom:4px}
+.btn-blue{background:rgba(0,207,255,0.15);border:1px solid var(--blue);border-radius:4px;padding:7px;color:var(--blue);font-family:'Share Tech Mono',monospace;font-size:10px;cursor:pointer;width:100%;margin-bottom:4px;text-align:center}
+.legend-item{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-size:11px}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.right-panel{background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.camera-container{position:relative;background:#000;border-bottom:1px solid var(--border)}
+#camera-feed{width:100%;height:170px;object-fit:cover;display:block}
+.camera-overlay{position:absolute;top:0;left:0;right:0;padding:6px 10px;display:flex;justify-content:space-between;background:linear-gradient(to bottom,rgba(0,0,0,0.7),transparent)}
+.cam-label{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--green);letter-spacing:2px}
+.cam-rec{display:flex;align-items:center;gap:4px;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--red)}
+.cam-rec-dot{width:6px;height:6px;background:var(--red);border-radius:50%;animation:pulse 0.8s infinite}
+.alerts-list{flex:1;overflow-y:auto;padding:8px}
+.alert-item{border-left:3px solid var(--red);background:rgba(255,45,45,0.08);border-radius:4px;padding:7px 10px;margin-bottom:5px}
+.alert-item.warning{border-left-color:var(--orange);background:rgba(255,107,0,0.08)}
+.alert-item.info{border-left-color:var(--blue);background:rgba(0,207,255,0.08)}
+.alert-time{font-family:'Share Tech Mono',monospace;font-size:9px;opacity:0.4;margin-bottom:2px}
+.alert-text{font-size:10px;line-height:1.4}
+#route-info{display:none;padding:10px 14px;border-top:1px solid var(--border)}
+.route-stat{display:flex;justify-content:space-between;font-size:11px;padding:3px 0}
+.route-stat-val{font-family:'Orbitron',monospace;font-size:12px;color:var(--green)}
+#map{width:100%;height:100%}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.mapboxgl-popup-content{background:#0a1520 !important;color:#c8dde8;border:1px solid #1a3040;border-radius:6px;font-family:monospace;font-size:11px;padding:10px}
+</style>
+</head> 
+<body>
+<header>
+  <div class="logo">AFAD</div>
+  <div><div class="header-title">Uydu Afet Yönetim & Kurtarma Yönlendirme Sistemi</div></div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div>NASA FIRMS + USGS CANLI</div>
+    <div id="clock">--:--:--</div>
+  </div>
+</header>
+<div class="left-panel">
+  <div class="panel-section">
+    <div class="section-label">▸ Aktif Tehdit</div>
+    <div class="stat-card"><div class="stat-label">🔥 Yangın</div><div class="stat-value red" id="total-count">--</div></div>
+    <div class="stat-card"><div class="stat-label">🔴 Yüksek Risk</div><div class="stat-value orange" id="high-count">--</div></div>
+    <div class="stat-card"><div class="stat-label">🟡 Orta Risk</div><div class="stat-value green" id="med-count">--</div></div>
+    <div class="stat-card"><div class="stat-label">🌍 Deprem</div><div class="stat-value yellow" id="eq-count">--</div></div>
+  </div>
+  <div class="panel-section">
+    <div class="section-label">▸ Harita</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff2d2d"></div>Yangın Yüksek</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff6b00"></div>Yangın Normal</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ffd500"></div>Deprem</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#00cfff"></div>Kurtarma Ekibi</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#00ff88"></div>Hastane / Hedef</div>
+  </div>
+  <div class="panel-section">
+    <div class="section-label">▸ Rota Planlama</div>
+    <div class="form-label">Ekip Konumu (lat, lon)</div>
+    <input class="form-input" id="team-pos" value="39.93, 32.85">
+    <div class="form-label">Hedef Konum (lat, lon)</div>
+    <input class="form-input" id="dest-pos" value="37.00, 35.32">
+    <button class="btn" onclick="calculateRoute()">▶ ROTA HESAPLA</button>
+    <button class="btn-blue" onclick="getMyLocation()">📍 GPS KONUMUMU AL</button>
+    <button class="btn-blue" onclick="findHospitals()">🏥 EN YAKIN HASTANELERİ BUL</button>
+    <button class="btn-blue" onclick="refreshWeather()">🌤️ HAVA & YANGIN YAYILMA</button>
+    <button class="btn-blue" onclick="clearRoute()">✕ Rotayı Temizle</button>
+  </div>
+  <div class="panel-section">
+    <div class="section-label">▸ 3D Kontrol</div>
+    <button class="btn-blue" onclick="toggle3D()">🌍 3D / 2D Geçiş</button>
+    <button class="btn-blue" onclick="map.flyTo({center:[35,39],zoom:5.5,pitch:45,bearing:0})">↺ Türkiye'ye Dön</button>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--green);margin-top:8px" id="last-update">--:--:--</div>
+    <div style="font-size:9px;opacity:0.5;margin-top:2px">NASA FIRMS / USGS / Mapbox 3D</div>
+  </div>
+  <div id="route-info">
+    <div class="section-label">▸ Rota Bilgisi</div>
+    <div class="route-stat"><span>Mesafe</span><span class="route-stat-val" id="route-dist">--</span></div>
+    <div class="route-stat"><span>Durum</span><span class="route-stat-val" id="route-status">--</span></div>
+    <div class="route-stat"><span>Tehlike</span><span class="route-stat-val" id="route-dangers">--</span></div>
+  </div>
+</div>
+<div id="map"></div>
+<div class="right-panel">
+  <div class="panel-section" style="padding:8px 12px"><div class="section-label">▸ Saha Kamera</div></div>
+  <div class="camera-container">
+    <img id="camera-feed" src="/video_feed" alt="Kamera" onerror="this.style.display='none'">
+    <div class="camera-overlay">
+      <span class="cam-label">📷 CAM-01</span>
+      <span class="cam-rec"><div class="cam-rec-dot"></div>REC</span>
+    </div>
+  </div>
+  <div style="padding:8px 12px;border-bottom:1px solid var(--border)"><div class="section-label">▸ Sistem Uyarıları</div></div>
+  <div class="alerts-list" id="alerts-list">
+    <div class="alert-item info"><div class="alert-time">SİSTEM</div><div class="alert-text">Sistem başlatıldı. Veriler yükleniyor...</div></div>
+  </div>
+</div>
+<script>
+mapboxgl.accessToken = 'YOUR_MAPBOX_ACCESS_TOKEN';
+
+const map = new mapboxgl.Map({
+    container: 'map',
+    style: 'mapbox://styles/mapbox/satellite-streets-v12',
+    center: [35.0, 39.0],
+    zoom: 5.5,
+    pitch: 45,
+    bearing: 0,
+    antialias: true
+});
+
+map.on('load', function() {
+    map.addSource('mapbox-dem', {
+        type: 'raster-dem',
+        url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
+        tileSize: 512,
+        maxzoom: 14
+    });
+    map.setTerrain({'source': 'mapbox-dem', 'exaggeration': 2.5});
+    map.addLayer({
+        id: 'sky',
+        type: 'sky',
+        paint: {
+            'sky-type': 'atmosphere',
+            'sky-atmosphere-sun': [0.0, 90.0],
+            'sky-atmosphere-sun-intensity': 15
+        }
+    });
+    refreshData();
+    refreshEarthquakes();
+    addAlert('3D Harita yuklendi!', 'info');
+});
+
+var fireMarkers = [];
+var eqMarkers = [];
+var routeMarkers = [];
+var hospitalMarkers = [];
+var spreadMarkers = [];
+var is3D = true;
+
+function toggle3D() {
+    if (is3D) { map.easeTo({pitch:0, bearing:0}); is3D = false; }
+    else { map.easeTo({pitch:45, bearing:0}); is3D = true; }
+}
+
+function addAlert(text, type) {
+    if (!type) type = 'danger';
+    var list = document.getElementById('alerts-list');
+    var now = new Date().toLocaleTimeString('tr-TR');
+    var div = document.createElement('div');
+    div.className = 'alert-item ' + (type === 'danger' ? '' : type);
+    div.innerHTML = '<div class="alert-time">' + now + '</div><div class="alert-text">' + text + '</div>';
+    list.insertBefore(div, list.firstChild);
+    if (list.children.length > 20) list.removeChild(list.lastChild);
+}
+
+function makeMarkerEl(color, size, glow) {
+    var el = document.createElement('div');
+    el.style.cssText = 'width:' + size + 'px;height:' + size + 'px;background:' + color + ';border-radius:50%;border:2px solid rgba(255,255,255,0.5);box-shadow:0 0 ' + glow + 'px ' + color + ';cursor:pointer';
+    return el;
+}
+
+function parseCoords(str) {
+    return str.split(',').map(function(s) { return parseFloat(s.trim()); });
+}
+
+function refreshData() {
+    fetch('/api/fires').then(function(r) { return r.json(); }).then(function(data) {
+        document.getElementById('total-count').textContent = data.total;
+        document.getElementById('high-count').textContent = data.high_confidence;
+        document.getElementById('med-count').textContent = data.nominal;
+        document.getElementById('last-update').textContent = data.last_update;
+        fireMarkers.forEach(function(m) { m.remove(); });
+        fireMarkers = [];
+        data.fires.forEach(function(fire) {
+            var color = fire.confidence === 'h' ? '#ff2d2d' : '#ff6b00';
+            var el = makeMarkerEl(color, 14, 12);
+            var popup = new mapboxgl.Popup({offset:15}).setHTML(
+                '<b style="color:#ff2d2d">YANGIN</b><br>Enlem: ' + fire.lat.toFixed(4) +
+                '<br>Boylam: ' + fire.lon.toFixed(4) +
+                '<br>Guven: ' + (fire.confidence === 'h' ? 'YUKSEK' : 'NORMAL') +
+                '<br>Tarih: ' + fire.acq_date
+            );
+            el.addEventListener('click', function() {
+                document.getElementById('dest-pos').value = fire.lat.toFixed(4) + ', ' + fire.lon.toFixed(4);
+                addAlert('Yangin bolgesi secildi! Hastaneler aranıyor...', 'warning');
+                setTimeout(function() { findHospitals(); }, 500);
+            });
+            var marker = new mapboxgl.Marker(el).setLngLat([fire.lon, fire.lat]).setPopup(popup).addTo(map);
+            fireMarkers.push(marker);
+        });
+        if (data.high_confidence > 0) addAlert(data.high_confidence + ' yuksek riskli yangin!', 'danger');
+        addAlert('NASA verisi guncellendi. ' + data.total + ' nokta.', 'info');
+    }).catch(function() { addAlert('NASA API hatasi!', 'danger'); });
+}
+
+function refreshEarthquakes() {
+    fetch('/api/earthquakes').then(function(r) { return r.json(); }).then(function(data) {
+        document.getElementById('eq-count').textContent = data.total;
+        eqMarkers.forEach(function(m) { m.remove(); });
+        eqMarkers = [];
+        data.earthquakes.forEach(function(eq) {
+            var size = eq.mag >= 5 ? 18 : eq.mag >= 4 ? 14 : 10;
+            var el = makeMarkerEl('#ffd500', size, 10);
+            var popup = new mapboxgl.Popup({offset:15}).setHTML(
+                '<b style="color:#ffd500">DEPREM</b><br>Buyukluk: <b style="color:#ff2d2d">' + eq.mag + '</b><br>Derinlik: ' + eq.depth + ' km<br>Konum: ' + eq.location + '<br>Tarih: ' + eq.date
+            );
+            var marker = new mapboxgl.Marker(el).setLngLat([eq.lon, eq.lat]).setPopup(popup).addTo(map);
+            eqMarkers.push(marker);
+        });
+        addAlert(data.total + ' deprem verisi yuklendi.', 'warning');
+    }).catch(function() {});
+}
+
+function calculateRoute() {
+    var coords1 = parseCoords(document.getElementById('team-pos').value);
+    var coords2 = parseCoords(document.getElementById('dest-pos').value);
+    var tLat = coords1[0], tLon = coords1[1], dLat = coords2[0], dLon = coords2[1];
+    if (isNaN(tLat) || isNaN(dLat)) { addAlert('Gecersiz koordinat!', 'warning'); return; }
+    clearRoute();
+    var teamEl = makeMarkerEl('#00cfff', 16, 14);
+    var destEl = makeMarkerEl('#00ff88', 16, 14);
+    routeMarkers.push(new mapboxgl.Marker(teamEl).setLngLat([tLon, tLat]).addTo(map));
+    routeMarkers.push(new mapboxgl.Marker(destEl).setLngLat([dLon, dLat]).addTo(map));
+    fetch('/api/route/' + tLat + '/' + tLon + '/' + dLat + '/' + dLon).then(function(r) { return r.json(); }).then(function(data) {
+        var coords = data.route.map(function(p) { return [p[1], p[0]]; });
+        if (map.getLayer('route')) map.removeLayer('route');
+        if (map.getSource('route')) map.removeSource('route');
+        map.addSource('route', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates:coords}}});
+        map.addLayer({id:'route', type:'line', source:'route', paint:{'line-color': data.is_direct ? '#00ff88' : '#ffd500', 'line-width':4, 'line-opacity':0.9}});
+        var bounds = new mapboxgl.LngLatBounds(coords[0], coords[0]);
+        coords.forEach(function(c) { bounds.extend(c); });
+        map.fitBounds(bounds, {padding:80, pitch:45});
+        document.getElementById('route-info').style.display = 'block';
+        document.getElementById('route-dist').textContent = data.distance_km + ' km';
+        document.getElementById('route-status').textContent = data.is_direct ? 'Guvenli' : 'Alternatif';
+        document.getElementById('route-dangers').textContent = data.danger_zones;
+        addAlert((data.is_direct ? 'Guvenli rota: ' : 'Alternatif rota: ') + data.distance_km + ' km', data.is_direct ? 'info' : 'warning');
+    });
+}
+
+function clearRoute() {
+    routeMarkers.forEach(function(m) { m.remove(); });
+    routeMarkers = [];
+    if (map.getLayer('route')) map.removeLayer('route');
+    if (map.getSource('route')) map.removeSource('route');
+    document.getElementById('route-info').style.display = 'none';
+}
+
+function findHospitals() {
+    var coords = parseCoords(document.getElementById('dest-pos').value);
+    var lat = coords[0], lon = coords[1];
+    if (isNaN(lat)) { addAlert('Once hedef konum girin!', 'warning'); return; }
+    addAlert('Hastaneler aranıyor...', 'info');
+    hospitalMarkers.forEach(function(m) { m.remove(); });
+    hospitalMarkers = [];
+    fetch('/api/hospitals/' + lat + '/' + lon).then(function(r) { return r.json(); }).then(function(data) {
+        if (!data.hospitals || data.total === 0) { addAlert('Yakinda hastane bulunamadi!', 'warning'); return; }
+        data.hospitals.forEach(function(h) {
+            var el = document.createElement('div');
+            el.style.cssText = 'width:22px;height:22px;background:#00ff88;border-radius:50%;border:2px solid white;box-shadow:0 0 12px #00ff88;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer';
+            el.innerHTML = '+';
+            el.style.color = '#000';
+            el.style.fontWeight = 'bold';
+            var popup = new mapboxgl.Popup({offset:15}).setHTML('<b style="color:#00ff88">HASTANE: ' + h.name + '</b><br>Mesafe: <b>' + h.distance_km + ' km</b>');
+            var marker = new mapboxgl.Marker(el).setLngLat([h.lon, h.lat]).setPopup(popup).addTo(map);
+            hospitalMarkers.push(marker);
+        });
+        var bounds = new mapboxgl.LngLatBounds([data.hospitals[0].lon, data.hospitals[0].lat], [data.hospitals[0].lon, data.hospitals[0].lat]);
+        data.hospitals.forEach(function(h) { bounds.extend([h.lon, h.lat]); });
+        map.fitBounds(bounds, {padding:100});
+        addAlert(data.total + ' hastane bulundu! En yakin: ' + data.hospitals[0].name + ' (' + data.hospitals[0].distance_km + ' km)', 'info');
+    }).catch(function() { addAlert('Hastane verisi alinamadi!', 'warning'); });
+}
+
+function refreshWeather() {
+    fetch('/api/weather/39.0/35.0').then(function(r) { return r.json(); }).then(function(data) {
+        if (data.error) return;
+        spreadMarkers.forEach(function(m) { m.remove(); });
+        spreadMarkers = [];
+        addAlert(data.city + ': ' + data.temp + 'C | Ruzgar: ' + data.wind_speed + 'm/s | Nem: ' + data.humidity + '%', 'info');
+        if (data.wind_speed > 5) addAlert('Yuksek ruzgar! Yangin yayilabilir!', 'danger');
+        if (data.spread_zones && data.spread_zones.length > 0) {
+            data.spread_zones.forEach(function(zone) {
+                var el = document.createElement('div');
+                el.style.cssText = 'width:20px;height:20px;background:rgba(255,100,0,0.4);border-radius:50%;border:2px dashed #ff6b00';
+                var marker = new mapboxgl.Marker(el).setLngLat([zone.lon, zone.lat]).setPopup(new mapboxgl.Popup().setHTML('<b>Tahmini Yangin Yayilma Bolgesi</b>')).addTo(map);
+                spreadMarkers.push(marker);
+            });
+            addAlert(data.spread_zones.length + ' tahmini yayilma bolgesi eklendi!', 'warning');
+        }
+    }).catch(function() { addAlert('Hava durumu hatasi!', 'warning'); });
+}
+
+function getMyLocation() {
+    if (!navigator.geolocation) { addAlert('Konum desteklenmiyor!', 'warning'); return; }
+    addAlert('Konum aliniyor...', 'info');
+    navigator.geolocation.getCurrentPosition(function(pos) {
+        var lat = pos.coords.latitude.toFixed(4);
+        var lon = pos.coords.longitude.toFixed(4);
+        document.getElementById('team-pos').value = lat + ', ' + lon;
+        map.flyTo({center:[lon, lat], zoom:10, pitch:45});
+        addAlert('Konum alindi: ' + lat + ', ' + lon, 'info');
+    }, function() { addAlert('Konum alinamadi!', 'warning'); });
+}
+
+setInterval(function() {
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+}, 1000);
+
+
+var clickMode = null;
+
+map.on('click', function(e) {
+    var lat = e.lngLat.lat.toFixed(4);
+    var lon = e.lngLat.lng.toFixed(4);
+    
+    var popup = new mapboxgl.Popup({closeOnClick: true})
+        .setLngLat([e.lngLat.lng, e.lngLat.lat])
+        .setHTML(
+            '<div style="font-family:monospace;background:#0a1520;padding:8px;border-radius:6px">' +
+            '<div style="color:#ffd500;margin-bottom:6px">📍 ' + lat + ', ' + lon + '</div>' +
+            '<button onclick="setTeam(' + lat + ',' + lon + ')" style="background:#00cfff;border:none;border-radius:4px;padding:6px 10px;color:#000;font-weight:bold;cursor:pointer;width:100%;margin-bottom:4px">🔵 EKİP KONUMU YAP</button>' +
+            '<button onclick="setDest(' + lat + ',' + lon + ')" style="background:#00ff88;border:none;border-radius:4px;padding:6px 10px;color:#000;font-weight:bold;cursor:pointer;width:100%">🟢 HEDEF YAP</button>' +
+            '</div>'
+        )
+        .addTo(map);
+});
+
+function setTeam(lat, lon) {
+    document.getElementById('team-pos').value = lat + ', ' + lon;
+    addAlert('Ekip konumu secildi: ' + lat + ', ' + lon, 'info');
+    checkAutoRoute();
+}
+
+function setDest(lat, lon) {
+    document.getElementById('dest-pos').value = lat + ', ' + lon;
+    addAlert('Hedef secildi: ' + lat + ', ' + lon, 'warning');
+    checkAutoRoute();
+}
+
+function checkAutoRoute() {
+    var team = document.getElementById('team-pos').value;
+    var dest = document.getElementById('dest-pos').value;
+    var t = parseCoords(team);
+    var d = parseCoords(dest);
+    if (!isNaN(t[0]) && !isNaN(d[0])) {
+        addAlert('İki nokta secildi! Rota hesaplaniyor...', 'info');
+        setTimeout(function() { calculateRoute(); }, 500);
+    }
+}
+
+
+
+
+setInterval(refreshData, 60000);
+setInterval(refreshEarthquakes, 120000);
+</script>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;">
+<title>AFAD · İtfaiye Simülasyon</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.2.0/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.2.0/mapbox-gl.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#000}
+#map{width:100%;height:100%}
+#hud{position:fixed;top:0;left:0;right:0;height:60px;background:rgba(5,10,15,0.9);border-bottom:1px solid #1a3040;display:flex;align-items:center;padding:0 20px;gap:20px;z-index:100}
+.hud-logo{font-family:'Orbitron',monospace;font-weight:900;font-size:16px;color:#ff2d2d;letter-spacing:3px}
+.hud-stat{display:flex;flex-direction:column;align-items:center;background:rgba(255,255,255,0.05);border:1px solid #1a3040;border-radius:6px;padding:4px 12px}
+.hud-stat-label{font-family:'Share Tech Mono',monospace;font-size:9px;color:#00cfff;letter-spacing:1px}
+.hud-stat-value{font-family:'Orbitron',monospace;font-size:14px;font-weight:700}
+.hud-stat-value.red{color:#ff2d2d}
+.hud-stat-value.green{color:#00ff88}
+.hud-stat-value.yellow{color:#ffd500}
+.hud-stat-value.blue{color:#00cfff}
+#controls{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:10px;z-index:100}
+.ctrl-btn{background:rgba(5,10,15,0.9);border:1px solid #1a3040;border-radius:8px;padding:12px 20px;color:#c8dde8;font-family:'Orbitron',monospace;font-size:11px;cursor:pointer;letter-spacing:1px;transition:all 0.2s}
+.ctrl-btn:hover{border-color:#00cfff;color:#00cfff}
+.ctrl-btn.active{background:linear-gradient(135deg,#ff2d2d,#ff6b00);border-color:#ff2d2d;color:white}
+.ctrl-btn.water{background:linear-gradient(135deg,#0066ff,#00cfff);border-color:#00cfff;color:white}
+#alerts{position:fixed;top:70px;right:10px;width:280px;z-index:100;display:flex;flex-direction:column;gap:4px}
+.alert-box{background:rgba(5,10,15,0.95);border-left:3px solid #ff2d2d;border-radius:4px;padding:8px 12px;font-family:'Share Tech Mono',monospace;font-size:10px;color:#c8dde8;animation:slideIn 0.3s ease}
+.alert-box.info{border-left-color:#00cfff}
+.alert-box.success{border-left-color:#00ff88}
+.alert-box.warning{border-left-color:#ffd500}
+@keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+#minimap{position:fixed;bottom:80px;right:10px;width:200px;height:150px;background:rgba(5,10,15,0.9);border:1px solid #1a3040;border-radius:8px;z-index:100;overflow:hidden}
+#minimap-title{font-family:'Share Tech Mono',monospace;font-size:9px;color:#00cfff;padding:4px 8px;border-bottom:1px solid #1a3040;letter-spacing:1px}
+#score-popup{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,255,136,0.15);border:2px solid #00ff88;border-radius:12px;padding:20px 40px;font-family:'Orbitron',monospace;font-size:24px;color:#00ff88;z-index:200;display:none;text-align:center}
+#loading{position:fixed;top:0;left:0;right:0;bottom:0;background:#050a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1000}
+.loading-logo{font-family:'Orbitron',monospace;font-size:36px;font-weight:900;color:#ff2d2d;letter-spacing:6px;margin-bottom:20px;text-shadow:0 0 30px rgba(255,45,45,0.5)}
+.loading-sub{font-family:'Share Tech Mono',monospace;font-size:14px;color:#00cfff;letter-spacing:3px;margin-bottom:30px}
+.loading-bar{width:300px;height:4px;background:#1a3040;border-radius:2px;overflow:hidden}
+.loading-fill{height:100%;background:linear-gradient(90deg,#ff2d2d,#ff6b00);border-radius:2px;animation:fill 2s ease forwards}
+@keyframes fill{from{width:0}to{width:100%}}
+</style>
+</head>
+<body>
+<div id="loading">
+  <div class="loading-logo">AFAD</div>
+  <div class="loading-sub">İTFAİYE SİMÜLASYON SİSTEMİ</div>
+  <div class="loading-bar"><div class="loading-fill"></div></div>
+</div>
+
+<div id="hud">
+  <div class="hud-logo">🚒 AFAD</div>
+  <div class="hud-stat"><div class="hud-stat-label">PUAN</div><div class="hud-stat-value green" id="score">0</div></div>
+  <div class="hud-stat"><div class="hud-stat-label">YANGIN</div><div class="hud-stat-value red" id="fire-count">0</div></div>
+  <div class="hud-stat"><div class="hud-stat-label">SÖNDÜRÜLEN</div><div class="hud-stat-value yellow" id="ext-count">0</div></div>
+  <div class="hud-stat"><div class="hud-stat-label">SU</div><div class="hud-stat-value blue" id="water-level">100%</div></div>
+  <div class="hud-stat"><div class="hud-stat-label">HIZ</div><div class="hud-stat-value" style="color:#c8dde8" id="speed">0 km/h</div></div>
+  <div style="margin-left:auto;font-family:'Share Tech Mono',monospace;font-size:11px;color:#00ff88" id="status">NASA VERİSİ YÜKLENİYOR...</div>
+</div>
+
+<div id="map"></div>
+
+<div id="alerts"></div>
+
+<div id="controls">
+  <button class="ctrl-btn" onclick="moveForward()">▲ İLERİ</button>
+  <button class="ctrl-btn" onclick="turnLeft()">◄ SOL</button>
+  <button class="ctrl-btn water" onclick="sprayWater()">💧 SU SÌKIŞTIR</button>
+  <button class="ctrl-btn" onclick="turnRight()">SAĞ ►</button>
+  <button class="ctrl-btn" onclick="moveBackward()">▼ GERİ</button>
+</div>
+
+<div id="minimap">
+  <div id="minimap-title">📍 TÜRKİYE GENEL</div>
+  <canvas id="minimap-canvas" width="200" height="130"></canvas>
+</div>
+
+<div id="score-popup">
+  <div>🔥 YANGIN SÖNDÜRÜLDÜ!</div>
+  <div style="font-size:16px;margin-top:8px" id="popup-text">+100 PUAN</div>
+</div>
+<script>
+mapboxgl.accessToken = 'YOUR_MAPBOX_ACCESS_TOKEN';
+
+var playerPos = [40.2284, 37.4678]; // Diyarbakır
+var playerBearing = 0;
+var score = 0;
+var extCount = 0;
+var waterLevel = 100;
+var fires = [];
+var fireMarkers = [];
+var playerMarker = null;
+var speed = 0;
+
+const map = new mapboxgl.Map({
+    container: 'map',
+    style: 'mapbox://styles/mapbox/satellite-streets-v12',
+    center: [playerPos[0], playerPos[1]],
+    zoom: 14,
+    pitch: 60,
+    bearing: 0,
+    antialias: true
+});
+
+map.on('load', function() {
+    map.addSource('mapbox-dem', {
+        type: 'raster-dem',
+        url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
+        tileSize: 512,
+        maxzoom: 14
+    });
+    map.setTerrain({'source': 'mapbox-dem', 'exaggeration': 1.5});
+    map.addLayer({id:'sky',type:'sky',paint:{'sky-type':'atmosphere','sky-atmosphere-sun':[0.0,90.0],'sky-atmosphere-sun-intensity':15}});
+    createPlayer();
+    loadFires();
+    setTimeout(function() {
+        document.getElementById('loading').style.display = 'none';
+    }, 2000);
+    addAlert('Diyarbakir bolgesine hosgeldiniz!', 'info');
+    addAlert('NASA yangın verileri yukleniyor...', 'warning');
+});
+
+function createPlayer() {
+    var el = document.createElement('div');
+    el.style.cssText = 'width:36px;height:36px;background:#ff6b00;border-radius:50%;border:3px solid white;box-shadow:0 0 20px #ff6b00;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;z-index:10';
+    el.innerHTML = '🚒';
+    if (playerMarker) playerMarker.remove();
+    playerMarker = new mapboxgl.Marker(el).setLngLat(playerPos).addTo(map);
+}
+
+function loadFires() {
+    fetch('/api/fires').then(function(r) { return r.json(); }).then(function(data) {
+        fires = data.fires;
+        document.getElementById('fire-count').textContent = fires.length;
+        document.getElementById('status').textContent = fires.length + ' YANGIN TESPİT EDİLDİ!';
+        fireMarkers.forEach(function(m) { m.remove(); });
+        fireMarkers = [];
+        fires.forEach(function(fire, i) {
+            var el = document.createElement('div');
+            el.style.cssText = 'width:30px;height:30px;background:rgba(255,45,45,0.8);border-radius:50%;border:2px solid #ff2d2d;box-shadow:0 0 20px #ff2d2d;display:flex;align-items:center;justify-content:center;font-size:16px;animation:pulse 1s infinite;cursor:pointer';
+            el.innerHTML = '🔥';
+            el.addEventListener('click', function() {
+                map.flyTo({center:[fire.lon, fire.lat], zoom:16, pitch:60});
+                addAlert('Hedef: ' + fire.lat.toFixed(3) + ', ' + fire.lon.toFixed(3), 'warning');
+            });
+            var marker = new mapboxgl.Marker(el).setLngLat([fire.lon, fire.lat]).addTo(map);
+            fireMarkers.push(marker);
+        });
+        if (fires.length > 0) {
+            addAlert(fires.length + ' gercek NASA yangini haritada!', 'danger');
+            map.flyTo({center:[fires[0].lon, fires[0].lat], zoom:14, pitch:60});
+        } else {
+            addSimFires();
+        }
+    }).catch(function() { addSimFires(); });
+}
+
+function addSimFires() {
+    var simFires = [
+        {lat:37.9144, lon:40.2300, confidence:'h'},
+        {lat:37.9200, lon:40.2450, confidence:'h'},
+        {lat:37.9050, lon:40.2150, confidence:'n'},
+        {lat:37.9300, lon:40.2600, confidence:'h'},
+    ];
+    fires = simFires;
+    document.getElementById('fire-count').textContent = fires.length;
+    document.getElementById('status').textContent = 'SİMÜLASYON MODU - ' + fires.length + ' YANGIN';
+    fires.forEach(function(fire) {
+        var el = document.createElement('div');
+        el.style.cssText = 'width:30px;height:30px;background:rgba(255,45,45,0.8);border-radius:50%;border:2px solid #ff2d2d;box-shadow:0 0 20px #ff2d2d;display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer';
+        el.innerHTML = '🔥';
+        var marker = new mapboxgl.Marker(el).setLngLat([fire.lon, fire.lat]).addTo(map);
+        fireMarkers.push(marker);
+    });
+    map.flyTo({center:[40.2300, 37.9144], zoom:13, pitch:60});
+    addAlert('Simulasyon modu: 4 yangin Diyarbakir\'da!', 'warning');
+}
+
+function moveForward() {
+    var rad = playerBearing * Math.PI / 180;
+    playerPos[0] += Math.sin(rad) * 0.0008;
+    playerPos[1] += Math.cos(rad) * 0.0008;
+    speed = 60;
+    document.getElementById('speed').textContent = speed + ' km/h';
+    updatePlayer();
+    checkFireProximity();
+}
+
+function moveBackward() {
+    var rad = playerBearing * Math.PI / 180;
+    playerPos[0] -= Math.sin(rad) * 0.0008;
+    playerPos[1] -= Math.cos(rad) * 0.0008;
+    speed = 20;
+    document.getElementById('speed').textContent = speed + ' km/h';
+    updatePlayer();
+}
+
+function turnLeft() {
+    playerBearing -= 15;
+    updatePlayer();
+}
+
+function turnRight() {
+    playerBearing += 15;
+    updatePlayer();
+}
+
+function updatePlayer() {
+    if (playerMarker) playerMarker.setLngLat(playerPos);
+    map.easeTo({center: playerPos, bearing: playerBearing, pitch: 60, duration: 300});
+}
+
+function sprayWater() {
+    if (waterLevel <= 0) { addAlert('Su bitti! Istasyona donun!', 'danger'); return; }
+    waterLevel -= 10;
+    if (waterLevel < 0) waterLevel = 0;
+    document.getElementById('water-level').textContent = waterLevel + '%';
+    var sprayed = false;
+    fires.forEach(function(fire, i) {
+        var dist = Math.sqrt(Math.pow(fire.lon - playerPos[0], 2) + Math.pow(fire.lat - playerPos[1], 2));
+        if (dist < 0.008) {
+            fires.splice(i, 1);
+            fireMarkers[i].remove();
+            fireMarkers.splice(i, 1);
+            extCount++;
+            score += 150;
+            document.getElementById('ext-count').textContent = extCount;
+            document.getElementById('score').textContent = score;
+            document.getElementById('fire-count').textContent = fires.length;
+            showScorePopup('+150 PUAN!');
+            addAlert('YANGIN SONDURULDU! +150 puan!', 'success');
+            sprayed = true;
+            if (fires.length === 0) {
+                addAlert('TUM YANGINLAR SONDURULDU! TEBRIKLER!', 'success');
+                score += 500;
+                document.getElementById('score').textContent = score;
+                showScorePopup('TAMAMLANDI! +500 BONUS!');
+            }
+        }
+    });
+    if (!sprayed) addAlert('Yangin menzilinde degil! Daha yaklasın!', 'warning');
+}
+
+function checkFireProximity() {
+    fires.forEach(function(fire) {
+        var dist = Math.sqrt(Math.pow(fire.lon - playerPos[0], 2) + Math.pow(fire.lat - playerPos[1], 2));
+        if (dist < 0.005) addAlert('DIKKAT! Yangin yakininda!', 'danger');
+        else if (dist < 0.015) addAlert('Yangin bolgesine yaklasiyorsunuz!', 'warning');
+    });
+}
+
+function showScorePopup(text) {
+    var popup = document.getElementById('score-popup');
+    document.getElementById('popup-text').textContent = text;
+    popup.style.display = 'block';
+    setTimeout(function() { popup.style.display = 'none'; }, 2000);
+}
+
+function addAlert(text, type) {
+    if (!type) type = 'danger';
+    var container = document.getElementById('alerts');
+    var div = document.createElement('div');
+    div.className = 'alert-box ' + type;
+    div.textContent = new Date().toLocaleTimeString('tr-TR') + ' — ' + text;
+    container.insertBefore(div, container.firstChild);
+    if (container.children.length > 5) container.removeChild(container.lastChild);
+    setTimeout(function() { if (div.parentNode) div.parentNode.removeChild(div); }, 4000);
+}
+
+// Klavye kontrolleri
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowUp' || e.key === 'w') moveForward();
+    else if (e.key === 'ArrowDown' || e.key === 's') moveBackward();
+    else if (e.key === 'ArrowLeft' || e.key === 'a') turnLeft();
+    else if (e.key === 'ArrowRight' || e.key === 'd') turnRight();
+    else if (e.key === ' ') { e.preventDefault(); sprayWater(); }
+});
+
+// Su yenileme
+setInterval(function() {
+    if (waterLevel < 100) {
+        waterLevel += 5;
+        if (waterLevel > 100) waterLevel = 100;
+        document.getElementById('water-level').textContent = waterLevel + '%';
+    }
+}, 3000);
+
+// Hız sıfırla
+setInterval(function() {
+    speed = 0;
+    document.getElementById('speed').textContent = '0 km/h';
+}, 2000);
+</script>
+</body>
+</html>
